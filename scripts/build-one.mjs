@@ -156,10 +156,19 @@ for (const edit of staticEdits.sort((a, b) => b.start - a.start)) {
   staticHtml = staticHtml.slice(0, edit.start) + edit.replacement + staticHtml.slice(edit.end);
 }
 const htmlMinifierInputBytes = Buffer.byteLength(staticHtml, 'utf8');
-const htmlMinifierCandidate = await minifyHtml(staticHtml, {
+let htmlMinifierCandidate = await minifyHtml(staticHtml, {
   preset: 'comprehensive',
   sortAttributes: true,
 });
+// An empty source body is optional in HTML and the comprehensive preset may
+// remove it. The generated application can still access document.body after
+// document.close(), so keep an explicit body start tag in the written shell.
+if (!/<body(?:\s|>)/i.test(htmlMinifierCandidate)) {
+  const htmlClose = /<\/html\s*>/i.exec(htmlMinifierCandidate);
+  htmlMinifierCandidate = htmlClose
+    ? `${htmlMinifierCandidate.slice(0, htmlClose.index)}<body>${htmlMinifierCandidate.slice(htmlClose.index)}`
+    : `${htmlMinifierCandidate}<body>`;
+}
 const htmlMinifierCandidateBytes = Buffer.byteLength(htmlMinifierCandidate, 'utf8');
 const htmlMinifierSavedBytes = htmlMinifierInputBytes - htmlMinifierCandidateBytes;
 const htmlMinifierApplied = htmlMinifierSavedBytes > 0;

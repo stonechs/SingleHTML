@@ -33,7 +33,7 @@ async function run(file, packed) {
     close() {
       if (body === null) {
         assert.ok(written.length, 'document.close() should follow document.write()');
-        body = { innerHTML: '' };
+        if (/<body(?:\s|>)/i.test(written.at(-1))) body = { innerHTML: '' };
       }
     },
     addEventListener(name, callback) { events.set(name, callback); },
@@ -69,7 +69,17 @@ async function run(file, packed) {
   return { initial, moved, replied };
 }
 const original = await run('../examples/demo.html', false);
-for (const suffix of ['', '.base64', '.regpack.direct', '.deflate.base64', '.original.deflate.base64']) {
-  assert.deepEqual(await run(`../dist/demo.single${suffix}.html`, true), original);
+let checkedOutputSets = 0;
+for (const directory of ['../dist/demo', '../dist']) {
+  try {
+    await fs.access(new URL(`${directory}/demo.single.html`, import.meta.url));
+  } catch {
+    continue;
+  }
+  for (const suffix of ['', '.base64', '.regpack.direct', '.deflate.base64', '.original.deflate.base64']) {
+    assert.deepEqual(await run(`${directory}/demo.single${suffix}.html`, true), original);
+  }
+  checkedOutputSets++;
 }
-console.log('PASS: all five legacy chess outputs match source: 64 cells, dynamic onclick move, and string-timer AI reply. (Node with simulated DOM and native DecompressionStream.)');
+assert.ok(checkedOutputSets, 'no generated legacy chess output sets were found');
+console.log(`PASS: ${checkedOutputSets} generated output set(s) match source: 64 cells, dynamic onclick move, and string-timer AI reply. (Node with simulated DOM and native DecompressionStream.)`);
