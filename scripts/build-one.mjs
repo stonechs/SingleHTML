@@ -7,6 +7,7 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { parse as parseJavaScript } from 'acorn';
 import { createRequire } from 'node:module';
 import { parse } from 'parse5';
+import { minify as minifyHtml } from 'html-minifier-next';
 import { minify as minifyJavaScript } from 'terser';
 import { browserslistToTargets, transform as transformCss } from 'lightningcss';
 import { prepareJavaScript } from './prepare.mjs';
@@ -154,6 +155,15 @@ for (const style of styleNodes) {
 for (const edit of staticEdits.sort((a, b) => b.start - a.start)) {
   staticHtml = staticHtml.slice(0, edit.start) + edit.replacement + staticHtml.slice(edit.end);
 }
+const htmlMinifierInputBytes = Buffer.byteLength(staticHtml, 'utf8');
+const htmlMinifierCandidate = await minifyHtml(staticHtml, {
+  preset: 'comprehensive',
+  sortAttributes: true,
+});
+const htmlMinifierCandidateBytes = Buffer.byteLength(htmlMinifierCandidate, 'utf8');
+const htmlMinifierSavedBytes = htmlMinifierInputBytes - htmlMinifierCandidateBytes;
+const htmlMinifierApplied = htmlMinifierSavedBytes > 0;
+if (htmlMinifierApplied) staticHtml = htmlMinifierCandidate;
 
 const safeJson = (value) => JSON.stringify(value)
   .replace(/<\/script/gi, '<\\/script')
@@ -660,6 +670,11 @@ console.log(JSON.stringify({
   originalDeflateBase122Bytes: Buffer.byteLength(originalBase122),
   originalDeflateBase122HtmlBytes: Buffer.byteLength(originalBase122Html),
   inlineScriptsCombined: activeScripts.length,
+  htmlMinifier: 'html-minifier-next 9.1.3 (comprehensive, attributes sorted)',
+  htmlMinifierInputBytes,
+  htmlMinifierCandidateBytes,
+  htmlMinifierCandidateSavedBytes: htmlMinifierSavedBytes,
+  htmlMinifierApplied,
   cssMinifier: 'Lightning CSS',
   cssTargets: ['chrome 120', 'safari 17', 'firefox 121'],
   cssInputBytes,

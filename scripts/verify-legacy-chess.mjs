@@ -31,6 +31,10 @@ async function run(file, packed) {
   const sandbox = { document, Math: math, atob, TextDecoder, Blob, Response, DecompressionStream, setTimeout(code) { timers.push(code); } };
   vm.createContext(sandbox);
   for (const script of scripts(html)) await vm.runInContext(script, sandbox, { timeout: 10000 });
+  // The Roadroller loader defers document.open/write and application execution
+  // until after its parser-blocking script exits. Run that callback before
+  // inspecting the board, while leaving the string timer for the AI check.
+  while (typeof timers[0] === 'function') await timers.shift()();
   if (packed && events.has('DOMContentLoaded')) events.get('DOMContentLoaded')();
   function snapshot() {
     assert.equal((document.body.innerHTML.match(/<th /g) ?? []).length, 64);

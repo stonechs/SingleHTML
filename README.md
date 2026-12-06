@@ -2,6 +2,8 @@
 
 English | [简体中文](#简体中文)
 
+Static markup is further compressed with HTML Minifier Next's `comprehensive` preset and attribute sorting. Its output is used whenever it is smaller than the input.
+
 Builds an offline, single-file HTML from an HTML source document. The builder minifies embedded `<style>` blocks with Lightning CSS for Chrome 120, Safari 17, and Firefox 121, removes executable inline script tags from the static markup, and converts the remaining HTML/CSS into a `document.write()` call. It joins the original inline JavaScript in document order with that printer code, applies name and property protection before compilation, then runs Closure Compiler `ADVANCED_OPTIMIZATIONS` exactly once for every input size. All required protection externs are supplied to that same pass, including when the source was already processed by Closure. The generated Roadroller, Base64, and LZMA loaders also run through Closure ADVANCED exactly once. Application scripts run after the markup is written and before `document.close()`, so their `DOMContentLoaded` handlers are registered before the document finishes loading. Roadroller, DEFLATE, and raw LZMA1 are emitted as separate variants. Roadroller uses O1 with 12 contexts below 300,000 input bytes; from 300,000 through 500,000 bytes it uses fixed parameters and 12 contexts; above 500,000 through 1,500,000 bytes it uses fixed parameters and 8 contexts. Above 1,500,000 bytes Roadroller outputs are skipped; the LZMA output is still generated for every input. Its six-bit output symbols are packed into consecutive bytes before Base122 encoding, following the approach in `dist/jsnes-lite.minV14.html`.
 
 The final Base122 loader is optimized in one Closure ADVANCED pass. Its payload placeholder is filled afterward to avoid Unicode escape expansion. The Roadroller decoder consumes the decoded bytes directly. There is no intermediate character stream, source-code concatenation, or global loader API. Build output reports payload bytes and loader bytes separately. The supplied V14 reference file is left untouched.
@@ -10,7 +12,7 @@ For a page with no static application markup whose app is hidden behind `eval(va
 
 ## Requirements
 
-- Windows with Node.js 18 or newer
+- Windows with Node.js 22.13 or newer
 - pnpm (or npm)
 
 ## Build the standalone Windows executable
@@ -45,7 +47,7 @@ Put standalone HTML files directly in `input/`. Each immediate child directory i
 
 Each standalone HTML output folder contains a copy of its source HTML. A project output folder contains `<name>.unoptimized.html`, the single-file project with local resources inlined but no code optimization or compression, plus these generated versions, where compilation is supported by the source:
 
-- `<name>.single.html`: Lightning CSS for embedded styles; Closure ADVANCED once -> Roadroller using the size-based O1/context policy above -> Base122. Roadroller decoding is synchronous; the restored application is scheduled after the bootstrap script so `document.open/write` runs after the browser leaves that script. For Roadroller input below 300,000 bytes it keeps the vendored fork's compact `small` decoder context loop; at or above 300,000 bytes it expands the context loop into the faster, larger fast++ decoder.
+- `<name>.single.html`: Lightning CSS -> HTML Minifier Next (comprehensive preset and attribute sorting; used whenever it reduces the markup) -> Closure ADVANCED once -> Roadroller using the size-based O1/context policy above -> Base122. Roadroller decoding is synchronous; the restored application is scheduled after the bootstrap script so `document.open/write` runs after the browser leaves that script. For Roadroller input below 300,000 bytes it keeps the vendored fork's compact `small` decoder context loop; at or above 300,000 bytes it expands the context loop into the faster, larger fast++ decoder.
 - `<name>.single.base64.html`: the same Roadroller data and size-selected compact or fast++ decoder -> Base64.
 - `<name>.single.regpack.direct.html`: source JavaScript (no Closure/name protection) -> syntax-only whitespace minification -> RegPack.
 - `<name>.single.deflate.base64.html`: Lightning CSS for embedded styles; Closure ADVANCED once -> raw DEFLATE -> Base64.
@@ -109,6 +111,8 @@ The Base122 encoder and browser decoder are adapted from [Kevin Albertson's Base
 
 ## 简体中文
 
+静态 HTML 还会使用 HTML Minifier Next 的 `comprehensive` 预设和属性排序进行压缩。只要结果比输入短，就会采用压缩结果。
+
 本工具可将 HTML 源文件打包为完全离线的单文件 HTML。构建器使用 Lightning CSS 压缩内嵌的 `<style>`（目标浏览器为 Chrome 120、Safari 17 和 Firefox 121），从静态标记中移除可执行的内联脚本，并将剩余 HTML/CSS 转换为 `document.write()` 调用。然后按照文档顺序把原有内联 JavaScript 与打印代码合并，在编译前保护名称和属性，并对所有输入大小统一运行一遍 Closure Compiler `ADVANCED_OPTIMIZATIONS`。所有必要的保护 externs 都在这同一遍编译中提供，即使输入本身已经经过 Closure 处理也一样。生成的 Roadroller、Base64 和 LZMA 加载器也各自只经过一遍 Closure ADVANCED。应用脚本在标记写入后、`document.close()` 前执行，以便它们能在文档完成加载前注册 `DOMContentLoaded` 处理器。Roadroller、DEFLATE 和 raw LZMA1 会分别生成不同版本。Roadroller 对小于 300,000 字节的输入使用 O1 和 12 个上下文；300,000 至 500,000 字节使用固定参数和 12 个上下文；大于 500,000 且不超过 1,500,000 字节使用固定参数和 8 个上下文。超过 1,500,000 字节时跳过 Roadroller 输出，但仍为每个输入生成 LZMA 版本。Base122 编码前，会把每个 6 位输出符号连续打包为字节，方法参考 `dist/jsnes-lite.minV14.html`。
 
 最终的 Base122 加载器只经过一遍 Closure ADVANCED 优化。为避免 Unicode 转义扩展，编译时先保留 payload 占位符，优化完成后再填入实际数据。Roadroller 解码器直接消费解码得到的字节。流程中没有中间字符流、源码拼接或全局加载器 API。构建报告会分别列出 payload 和加载器的字节数。提供的 V14 参考文件不会被修改。
@@ -117,7 +121,7 @@ The Base122 encoder and browser decoder are adapted from [Kevin Albertson's Base
 
 ## 环境要求
 
-- Windows，Node.js 18 或更新版本
+- Windows，Node.js 22.13 或更新版本
 - pnpm（或 npm）
 
 ## 构建独立 Windows 可执行文件
@@ -152,7 +156,7 @@ npm run build
 
 每个独立 HTML 的输出目录都会包含一份原始源 HTML。项目目录的输出中会有 `<name>.unoptimized.html`（已内嵌本地资源，但未做代码优化或压缩），以及以下适用于该源文件的版本：
 
-- `<name>.single.html`：Lightning CSS 处理内嵌样式；Closure ADVANCED 一遍 -> 按上述 O1/上下文策略运行 Roadroller -> Base122。Roadroller 同步解码；恢复应用时会等引导脚本退出后再调用 `document.open/write`。Roadroller 输入小于 300,000 字节时使用 vendored fork 中紧凑的 `small` 上下文循环；达到或超过该大小时，会将循环展开为速度更快、体积更大的 fast++ 解码器。
+- `<name>.single.html`：Lightning CSS -> HTML Minifier Next（comprehensive 预设并排序属性；只要静态 HTML 变短就采用）-> Closure ADVANCED 一遍 -> 按上述 O1/上下文策略运行 Roadroller -> Base122。Roadroller 同步解码；恢复应用时会等引导脚本退出后再调用 `document.open/write`。Roadroller 输入小于 300,000 字节时使用 vendored fork 中紧凑的 `small` 上下文循环；达到或超过该大小时，会将循环展开为速度更快、体积更大的 fast++ 解码器。
 - `<name>.single.base64.html`：使用相同的 Roadroller 数据和按大小选择的 compact 或 fast++ 解码器，再进行 Base64 编码。
 - `<name>.single.regpack.direct.html`：原始 JavaScript（不经过 Closure 或名称保护）-> 仅做语法安全的空白压缩 -> RegPack。
 - `<name>.single.deflate.base64.html`：Lightning CSS 处理内嵌样式；Closure ADVANCED 一遍 -> raw DEFLATE -> Base64。

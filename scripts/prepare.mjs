@@ -12,6 +12,42 @@ function visit(node, callback) {
 // ADVANCED cannot infer that dynamic string lookups depend on unquoted keys.
 export function prepareJavaScript(source, handlers, report = {}) {
   const tree = parse(source, { ecmaVersion: 'latest', sourceType: 'script' });
+  const generatedHtmlHandlers = [];
+  const eventAttribute = /<[a-z][^>]*?\bon[a-z]+\s*=\s*(["'])([\s\S]*?)\1/gi;
+  function appendStringParts(node, parts) {
+    if (node.type === 'BinaryExpression' && node.operator === '+') {
+      appendStringParts(node.left, parts);
+      appendStringParts(node.right, parts);
+    } else if (node.type === 'Literal' && typeof node.value === 'string') {
+      parts.push(node.value);
+    } else if (node.type === 'TemplateLiteral') {
+      for (let index = 0; index < node.quasis.length; index++) {
+        parts.push(node.quasis[index].value.cooked ?? node.quasis[index].value.raw);
+        if (index < node.expressions.length) parts.push('¤');
+      }
+    } else {
+      parts.push('¤');
+    }
+  }
+  function collectGeneratedHtmlHandlers(node, parent = null) {
+    if (!node || typeof node !== 'object') return;
+    const isStringConcatenation = node.type === 'BinaryExpression' && node.operator === '+';
+    const isRootConcatenation = isStringConcatenation && !(parent?.type === 'BinaryExpression' && parent.operator === '+');
+    if (isRootConcatenation || node.type === 'TemplateLiteral') {
+      const parts = [];
+      appendStringParts(node, parts);
+      const markup = parts.join('');
+      if (/<[a-z][^>]*?\bon[a-z]+\s*=/i.test(markup)) {
+        eventAttribute.lastIndex = 0;
+        for (const match of markup.matchAll(eventAttribute)) generatedHtmlHandlers.push(match[2]);
+      }
+    }
+    for (const value of Object.values(node)) {
+      if (Array.isArray(value)) value.forEach((child) => collectGeneratedHtmlHandlers(child, node));
+      else if (value && typeof value === 'object') collectGeneratedHtmlHandlers(value, node);
+    }
+  }
+  collectGeneratedHtmlHandlers(tree);
   const edits = [];
   const fetchShimDeclarations = [];
   let hasDirectEval = false;
@@ -102,11 +138,12 @@ export function prepareJavaScript(source, handlers, report = {}) {
     }
   }
   tree.body.forEach((node) => declarations(node, true));
-  const stringReferences = [...handlers];
+  const handlerStrings = [...handlers, ...generatedHtmlHandlers];
+  const stringReferences = [...handlerStrings];
   // Do not split kebab-case strings into JavaScript identifier fragments.
   const identifierSequence = /(?<![-\p{ID_Continue}$])[$\p{ID_Start}][$\u200c\u200d_\p{ID_Continue}]*/gu;
   const handlerReferences = new Set();
-  for (const handler of handlers) {
+  for (const handler of handlerStrings) {
     identifierSequence.lastIndex = 0;
     for (const match of handler.matchAll(identifierSequence)) handlerReferences.add(match[0]);
   }
