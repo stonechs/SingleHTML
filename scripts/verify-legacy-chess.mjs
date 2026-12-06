@@ -16,15 +16,26 @@ async function run(file, packed) {
   const html = await fs.readFile(new URL(file, import.meta.url), 'utf8');
   const originalHtml = file.includes('.original.deflate.base64.') ? await fs.readFile(new URL('../examples/demo.html', import.meta.url), 'utf8') : null;
   const events = new Map(), timers = [];
+  let body = { innerHTML: '' };
+  const written = [];
   const document = {
-    body: { innerHTML: '' }, open() {},
+    get body() { return body; },
+    open() { body = null; },
     write(text) {
+      written.push(text);
       if (originalHtml !== null) {
         assert.equal(text, originalHtml);
         // Simulate the parser executing original script tags written to the document.
+        body = { innerHTML: '' };
         for (const script of scripts(text)) vm.runInContext(script, sandbox, { timeout: 10000 });
       }
-    }, close() {},
+    },
+    close() {
+      if (body === null) {
+        assert.ok(written.length, 'document.close() should follow document.write()');
+        body = { innerHTML: '' };
+      }
+    },
     addEventListener(name, callback) { events.set(name, callback); },
   };
   const math = Object.create(Math); math.random = () => 0.5;

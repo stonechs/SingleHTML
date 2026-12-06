@@ -175,17 +175,17 @@ const sourceJavaScriptBytes = Buffer.byteLength(appStatements, 'utf8');
 const directAppSource = [
   'document.open();',
   `document.write(${safeJson(staticHtml)});`,
-  appStatements,
   'document.close();',
+  appStatements,
 ].join('\n');
 const makeAppSource = (statements) => [
   'document.open();',
   `document.write(${safeJson(staticHtml)});`,
+  'document.close();',
   // Keep application globals inside a block so names such as `history` can
   // shadow browser globals without triggering Closure's top-level redeclare
   // error. prepareJavaScript explicitly exports bindings needed by HTML APIs.
   `{\n${statements}\n}`,
-  'document.close();',
 ].join('\n');
 const protection = {};
 const preparedStatements = prepareJavaScript(appStatements, htmlHandlers, protection);
