@@ -31,11 +31,15 @@ for (const name of ['externs', 'vendor']) {
 }
 const stagedNodeModules = path.join(payloadDir, 'node_modules');
 await fs.mkdir(stagedNodeModules, { recursive: true });
-const copiedPackages = new Set();
+const copiedPackages = new Map();
+const hoistedPackages = new Map();
 async function copyPackage(sourcePath, destinationPath) {
   const realPath = await fs.realpath(sourcePath);
-  if (copiedPackages.has(destinationPath)) return;
-  copiedPackages.add(destinationPath);
+  const resolvedDestination = path.resolve(destinationPath);
+  const existingPackage = copiedPackages.get(resolvedDestination);
+  if (existingPackage === realPath) return;
+  if (existingPackage) throw new Error(`Conflicting package copies at ${resolvedDestination}`);
+  copiedPackages.set(resolvedDestination, realPath);
   await fs.mkdir(destinationPath, { recursive: true });
   await fs.cp(realPath, destinationPath, {
     recursive: true,
@@ -53,7 +57,15 @@ async function copyPackage(sourcePath, destinationPath) {
   for (const dependencyName of dependencyNames) {
     const dependencySource = path.join(storeNodeModules, dependencyName);
     if (!(await fs.stat(dependencySource).catch(() => null))) continue;
-    await copyPackage(dependencySource, path.join(destinationPath, 'node_modules', dependencyName));
+    const dependencyRealPath = await fs.realpath(dependencySource);
+    const hoistedPath = hoistedPackages.get(dependencyName);
+    if (!hoistedPath) {
+      hoistedPackages.set(dependencyName, dependencyRealPath);
+      await copyPackage(dependencyRealPath, path.join(stagedNodeModules, dependencyName));
+    } else if (hoistedPath !== dependencyRealPath) {
+      // Keep only version conflicts nested under the requiring package.
+      await copyPackage(dependencyRealPath, path.join(destinationPath, 'node_modules', dependencyName));
+    }
   }
 }
 const projectManifest = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
@@ -61,7 +73,10 @@ for (const dependencyName of new Set([
   ...Object.keys(projectManifest.dependencies ?? {}),
   ...Object.keys(projectManifest.devDependencies ?? {}),
 ])) {
-  await copyPackage(path.join(root, 'node_modules', dependencyName), path.join(stagedNodeModules, dependencyName));
+  const sourcePath = path.join(root, 'node_modules', dependencyName);
+  const realPath = await fs.realpath(sourcePath);
+  hoistedPackages.set(dependencyName, realPath);
+  await copyPackage(realPath, path.join(stagedNodeModules, dependencyName));
 }
 await fs.copyFile(nodePath, path.join(payloadDir, 'node.exe'));
 

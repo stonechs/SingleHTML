@@ -20,3 +20,9 @@ Updated: 2026-12-06
 - The generated Demo output is `dist/demo/demo.single.html`. These are Node VM parser-lifecycle simulations; actual browser loading was not performed in this environment.
 - `pnpm run build:regpack-demo` cannot run because `examples/regpack-demo.html` is absent.
 - The browser-based file-open check remains unverified; see `docs/known_failures.md` for the prior failure and what the regression test now covers.
+
+## Windows executable
+
+- Built `HtmlSingleFilePack.exe` on 2026-12-06 with the current mainline sources. The embedded runtime hoists shared npm dependencies to avoid Windows MAX_PATH extraction failures; the longest embedded archive path is 95 characters.
+- Smoke validation passed: `--help` returned usage successfully, and an isolated Demo input packed successfully with all generated variant round-trip checks passing.
+- Local artifact: 81,881,088 bytes; SHA-256 `52A611714ACB45B34D915C00131F2029123559D89A3E67270FDC3211AEE49CC2`.
