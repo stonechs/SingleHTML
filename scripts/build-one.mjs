@@ -156,19 +156,10 @@ for (const edit of staticEdits.sort((a, b) => b.start - a.start)) {
   staticHtml = staticHtml.slice(0, edit.start) + edit.replacement + staticHtml.slice(edit.end);
 }
 const htmlMinifierInputBytes = Buffer.byteLength(staticHtml, 'utf8');
-let htmlMinifierCandidate = await minifyHtml(staticHtml, {
+const htmlMinifierCandidate = await minifyHtml(staticHtml, {
   preset: 'comprehensive',
   sortAttributes: true,
 });
-// An empty source body is optional in HTML and the comprehensive preset may
-// remove it. The generated application can still access document.body after
-// document.close(), so keep an explicit body start tag in the written shell.
-if (!/<body(?:\s|>)/i.test(htmlMinifierCandidate)) {
-  const htmlClose = /<\/html\s*>/i.exec(htmlMinifierCandidate);
-  htmlMinifierCandidate = htmlClose
-    ? `${htmlMinifierCandidate.slice(0, htmlClose.index)}<body>${htmlMinifierCandidate.slice(htmlClose.index)}`
-    : `${htmlMinifierCandidate}<body>`;
-}
 const htmlMinifierCandidateBytes = Buffer.byteLength(htmlMinifierCandidate, 'utf8');
 const htmlMinifierSavedBytes = htmlMinifierInputBytes - htmlMinifierCandidateBytes;
 const htmlMinifierApplied = htmlMinifierSavedBytes > 0;
@@ -508,8 +499,12 @@ const directRegpackCode = directRegpackResult.code;
 let directRegpackHtml = null;
 let directRegpackBytes = null;
 if (directRegpackCode !== null) {
-  parseJavaScript(directRegpackCode, { ecmaVersion: 'latest' });
-  const safeDirectRegpackCode = directRegpackCode.replace(/<\/script/gi, '<\\/script');
+  const deferredDirectRegpackCode = directRegpackCode.replace(/eval\(_\)(;?)$/, 'setTimeout(_)$1');
+  if (deferredDirectRegpackCode === directRegpackCode) {
+    throw new Error('Unexpected RegPack direct final eval; cannot defer application until after parser exit.');
+  }
+  parseJavaScript(deferredDirectRegpackCode, { ecmaVersion: 'latest' });
+  const safeDirectRegpackCode = deferredDirectRegpackCode.replace(/<\/script/gi, '<\\/script');
   directRegpackHtml = `<!doctype html><meta charset="utf-8"><script>${safeDirectRegpackCode}</script>`;
   const directRegpackScripts = [];
   function collectDirectScripts(node) {
@@ -521,7 +516,7 @@ if (directRegpackCode !== null) {
     throw new Error('Direct RegPack code is not preserved by HTML script parsing.');
   }
   await fs.writeFile(directRegpackOutputPath, directRegpackHtml, 'utf8');
-  directRegpackBytes = Buffer.byteLength(directRegpackCode);
+  directRegpackBytes = Buffer.byteLength(deferredDirectRegpackCode);
 } else {
   console.warn(`Direct-source RegPack output failed: ${directRegpackResult.reason}`);
 }

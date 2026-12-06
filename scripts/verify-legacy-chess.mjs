@@ -16,11 +16,19 @@ async function run(file, packed) {
   const html = await fs.readFile(new URL(file, import.meta.url), 'utf8');
   const originalHtml = file.includes('.original.deflate.base64.') ? await fs.readFile(new URL('../examples/demo.html', import.meta.url), 'utf8') : null;
   const events = new Map(), timers = [];
+  let parserExecutingScript = true;
+  let openedByScript = false;
   let body = { innerHTML: '' };
   const written = [];
   const document = {
     get body() { return body; },
-    open() { body = null; },
+    open() {
+      // HTML ignores document.open() when called synchronously from a script
+      // that the active parser is executing.
+      if (parserExecutingScript) return;
+      openedByScript = true;
+      body = null;
+    },
     write(text) {
       written.push(text);
       if (originalHtml !== null) {
@@ -31,9 +39,12 @@ async function run(file, packed) {
       }
     },
     close() {
-      if (body === null) {
+      if (openedByScript && body === null) {
         assert.ok(written.length, 'document.close() should follow document.write()');
-        if (/<body(?:\s|>)/i.test(written.at(-1))) body = { innerHTML: '' };
+        // EOF after a head-only document causes the HTML parser to create an
+        // implicit body element; no literal <body> tag is required here.
+        body = { innerHTML: '' };
+        openedByScript = false;
       }
     },
     addEventListener(name, callback) { events.set(name, callback); },
@@ -41,14 +52,22 @@ async function run(file, packed) {
   const math = Object.create(Math); math.random = () => 0.5;
   const sandbox = { document, Math: math, atob, TextDecoder, Blob, Response, DecompressionStream, setTimeout(code) { timers.push(code); } };
   vm.createContext(sandbox);
-  for (const script of scripts(html)) await vm.runInContext(script, sandbox, { timeout: 10000 });
-  // The Roadroller loader defers document.open/write and application execution
-  // until after its parser-blocking script exits. Run that callback before
-  // inspecting the board, while leaving the string timer for the AI check.
-  while (typeof timers[0] === 'function') await timers.shift()();
+  for (const script of scripts(html)) {
+    const pending = vm.runInContext(script, sandbox, { timeout: 10000 });
+    parserExecutingScript = false;
+    await pending;
+  }
+  // Allow native decompression promises to settle, then run deferred loaders
+  // after the parser-blocking bootstrap script has exited.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  while (typeof timers[0] === 'function' || typeof timers[0] === 'string') {
+    const callback = timers.shift();
+    if (typeof callback === 'function') await callback();
+    else vm.runInContext(callback, sandbox, { timeout: 10000 });
+  }
   if (packed && events.has('DOMContentLoaded')) events.get('DOMContentLoaded')();
   function snapshot() {
-    assert.equal((document.body.innerHTML.match(/<th /g) ?? []).length, 64);
+    assert.equal((document.body.innerHTML.match(/<th /g) ?? []).length, 64, `${file}: expected a 64-square board`);
     return { board: Array.from(sandbox.I).slice(0, 120), html: document.body.innerHTML };
   }
   const initial = snapshot();
